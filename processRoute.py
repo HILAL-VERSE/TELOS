@@ -108,7 +108,10 @@ def authentication():
         username = os.getenv("USER_NAME")
 
         if not session_data or not username:
-            raise ValueError("Could not find session data or username")
+            return jsonify({
+                "Message" : "Could not find session data or username"
+            })
+            #raise ValueError("Could not find session data or username")
 
         raw_bytes = base64.b64decode(session_data)
 
@@ -169,17 +172,24 @@ def process():
             return jsonify({
                 "Message": "Couldn't find any shortcode from provide url"
             }), 400
-
+        print("Shortcode founded")
         with tempfile.TemporaryDirectory() as temp_dir:
             L.dirname_pattern = temp_dir
-            post = instaloader.Post.from_shortcode(L.context, shortcode)
+            try:
+                post = instaloader.Post.from_shortcode(L.context, shortcode)
 
-            if post.is_video:
-                L.download_post(post,target="reel")
-            else:
-                return({
-                    "Error": "Provide url is not a video"
-                }), 400
+                if post.is_video:
+                    L.download_post(post,target="reel")
+                    print("Confirm post is video")
+                else:
+                    return jsonify({
+                        "Error": "Provide url is not a video"
+                    }), 400
+            except instaloader.exceptions.ConnectionException as e:
+                print(f"Instagram rate-limit or connection issue: {e}")
+                return jsonify({
+                    "Message": "Instagram is temporarily limiting requests. Please try again later"
+                }),429
 
             filename = os.listdir(temp_dir)[0]
             video_file = os.path.join(temp_dir, filename)
@@ -194,7 +204,7 @@ def process():
                 print("Video processing")
                 time.sleep(5)
                 fileUpload = client.files.get(name=fileUpload.name)
-            
+            print("file uploaded and processed")
 
             try:
                 response = generate_with_retry(client, fileUpload, prompt, types)
@@ -202,6 +212,7 @@ def process():
                 print(f"Failed after multiple retries: {e}")
 
             finalOutput = json.loads(response.text)
+            print("Final Output is ready")
             client.files.delete(name=fileUpload.name)
             try:
                 document = {
@@ -219,14 +230,15 @@ def process():
                 collection.insert_one(document)
                 print(f"Data inserted succefully : {document}" )
             except Exception as e:
-                    raise Exception("Failed to insert document into MongoDB: " + str(e))
-                    return jsonify({
-                        "Error": "Failed to insert document into MongoDB"
-                    }), 500
+                #raise Exception("Failed to insert document into MongoDB: " + str(e))
+                return jsonify({
+                    "Message": "Failed to insert document into MongoDB",
+                    "Error": str(e)
+                }), 500
 
             return jsonify({
                 "Messaage" : "Succesfully downloaded video",
-                "Output" : finalOutput
+                "Output" : finalOutput,
             }), 201
     else:
         return jsonify({
@@ -235,7 +247,6 @@ def process():
 
 
 
-'''
+
 if __name__ == '__main__':
     app.run(debug=True)
-'''

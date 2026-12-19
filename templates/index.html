@@ -284,8 +284,14 @@
                 },
                 body: JSON.stringify({ url: rUrl})
             })
-            .then(response => response.json())
-            .then(data => {
+            .then(response => response.json().then(data => ({ ok: response.ok, data})))
+            .then(({ ok, data }) => {
+                if(!ok){
+                    outputBox.innerHTML = `<div class="result-block" style="color: #ffdede;"><strong>Error:</strong> ${data.Message || 'Something went wrong.'}</div>`;
+                    btn.disabled = false;
+                    btn.innerText = 'Analyze URL';
+                    return
+                }
                 const outputResult = data.Output;
                 let html = "";
                 for(const key in outputResult) {
